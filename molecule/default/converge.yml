@@ -1,0 +1,6 @@
+---
+# Converge: apply the real playbook to the test container.
+# Molecule will run this, then run verify.yml to check the results.
+# Using import_playbook means we're testing the actual production playbook,
+# not a copy - so any change to Elk-playbook.yml is immediately tested here.
+- import_playbook: ../../ansible/Elk-playbook.yml

@@ -1,0 +1,46 @@
+---
+# Molecule is an Ansible testing framework. It:
+#   1. Spins up a fresh Docker container (the "platform")
+#   2. Runs your playbook against it (converge)
+#   3. Runs your assertions to verify the end state (verify)
+#   4. Destroys the container
+#
+# This tests that the ELK playbook actually produces the intended system state,
+# not just that it runs without errors. The difference matters: a playbook can
+# complete successfully but leave the service in a broken configuration.
+#
+# Run with: molecule test
+# Docs: https://ansible.readthedocs.io/projects/molecule/
+
+dependency:
+  name: galaxy
+
+driver:
+  name: docker
+
+platforms:
+  - name: elk
+    # Pre-built Ubuntu image that includes systemd and Ansible - needed because
+    # the ELK playbook uses the 'systemd' module to enable services on boot.
+    image: geerlingguy/docker-ubuntu2004-ansible:latest
+    pre_build_image: true
+    # Privileged + cgroup mount are required for systemd to work inside Docker
+    privileged: true
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    groups:
+      # The group name must match 'hosts: elk' in Elk-playbook.yml
+      - elk
+
+provisioner:
+  name: ansible
+  inventory:
+    host_vars:
+      elk:
+        # Override 'remote_user: sysadmin' from the playbook - the container runs as root
+        ansible_user: root
+
+verifier:
+  name: ansible

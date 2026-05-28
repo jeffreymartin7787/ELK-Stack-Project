@@ -1,0 +1,28 @@
+---
+# yamllint checks that YAML files are syntactically correct and follow
+# consistent style. This catches typos and formatting issues before Ansible
+# even runs.
+#
+# Run with: yamllint ansible/
+# Docs: https://yamllint.readthedocs.io/en/stable/rules.html
+
+extends: default
+
+rules:
+  # Beat config files have very long comment blocks - allow it
+  line-length:
+    max: 160
+    level: warning
+
+  # Ansible uses both 'yes/no' and 'true/false' - allow both
+  truthy:
+    allowed-values: ["true", "false", "yes", "no"]
+    check-keys: false
+
+  # Allow comments right after code (e.g. "# Use apt module")
+  comments-indentation: disable
+
+ignore: |
+  ansible/filebeat-config.yml
+  ansible/metricbeat-config.yml
+  ansible/ansible_host.config

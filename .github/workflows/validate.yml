@@ -1,0 +1,99 @@
+---
+# This workflow runs automatically on every push and pull request.
+# It catches config problems before they reach a live server.
+#
+# Three jobs run in parallel (faster than sequential):
+#   lint           - checks YAML syntax and Ansible best practices
+#   validate-config - checks that separate config files agree with each other
+#   molecule       - runs the ELK playbook in a container and asserts the result
+#
+# A job failing here means: "this would break in production."
+
+name: Validate Ansible Configurations
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+
+  # ---------------------------------------------------------------------------
+  # Job 1: Linting
+  # Catches syntax errors, deprecated module usage, and style violations.
+  # Fast (< 1 minute) - worth running on every single commit.
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint YAML and Ansible Playbooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test tools
+        run: pip install -r requirements.txt
+
+      - name: Lint YAML syntax and style
+        # yamllint validates that YAML is well-formed and consistently formatted.
+        # Bad YAML can silently parse into the wrong data structure.
+        run: yamllint ansible/
+
+      - name: Lint Ansible playbooks
+        # ansible-lint checks for Ansible-specific problems: deprecated modules,
+        # missing task names (makes failures hard to debug), using 'command:'
+        # when a proper module exists, etc.
+        run: ansible-lint ansible/
+
+  # ---------------------------------------------------------------------------
+  # Job 2: Config consistency validation
+  # Checks that the Filebeat and Metricbeat configs agree with the inventory.
+  # This is a class of bug that linters cannot detect.
+  # ---------------------------------------------------------------------------
+  validate-config:
+    name: Validate Configuration Consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test tools
+        run: pip install PyYAML
+
+      - name: Run config validator
+        # This script fails (exit code 1) if any beat agent is configured to
+        # send data to an IP that doesn't match the ELK host in the inventory.
+        run: python tests/validate_config.py
+
+  # ---------------------------------------------------------------------------
+  # Job 3: Molecule functional test
+  # Runs the actual ELK playbook in a Docker container and asserts the result.
+  # Slower (~10 minutes) but catches runtime failures linting would miss.
+  # ---------------------------------------------------------------------------
+  molecule:
+    name: Molecule Functional Test (ELK Playbook)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test tools
+        run: pip install -r requirements.txt
+
+      - name: Run Molecule test suite
+        # molecule test runs the full lifecycle:
+        #   create -> converge (apply playbook) -> verify (assert state) -> destroy
+        run: molecule test
+        env:
+          # Ansible output is easier to read with these settings
+          ANSIBLE_FORCE_COLOR: "1"
+          PY_COLORS: "1"

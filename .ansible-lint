@@ -1,0 +1,21 @@
+---
+# ansible-lint checks Ansible playbooks for correctness and best practices.
+# It catches things like using 'command: curl' when the 'get_url' module
+# exists, or missing task names that make failures hard to debug.
+#
+# Run with: ansible-lint ansible/
+# Docs: https://ansible-lint.readthedocs.io/
+
+profile: moderate
+
+exclude_paths:
+  # These are beat agent configs, not Ansible files
+  - ansible/filebeat-config.yml
+  - ansible/metricbeat-config.yml
+  - ansible/ansible_host.config
+  - molecule/
+
+warn_list:
+  # Flag these as warnings rather than failures while the team learns the rules
+  - command-instead-of-module
+  - experimental

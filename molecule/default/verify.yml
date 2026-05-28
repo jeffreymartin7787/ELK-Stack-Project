@@ -1,0 +1,98 @@
+---
+# Verify: assert that the ELK playbook produced the correct system state.
+#
+# Each 'assert' task is a test case. It has two parts:
+#   - 'that': the condition that must be true
+#   - 'fail_msg': what to print when the condition is false
+#
+# This is the difference between testing and just running: we're checking the
+# outcome (is the service running? is the port open?) not just the process.
+- name: Verify ELK deployment
+  hosts: all
+  become: true
+  tasks:
+
+    # --- Docker installation ---
+
+    - name: Check that docker command is available
+      command: docker --version
+      register: docker_version
+      changed_when: false
+
+    - name: Assert Docker is installed
+      assert:
+        that: docker_version.rc == 0
+        fail_msg: >
+          Docker is not installed. The 'Install docker.io' task in
+          Elk-playbook.yml may have failed silently.
+
+    # --- Python dependencies ---
+
+    - name: Check that pip3 is installed
+      command: pip3 --version
+      register: pip3_check
+      changed_when: false
+
+    - name: Assert pip3 is installed
+      assert:
+        that: pip3_check.rc == 0
+        fail_msg: "pip3 is not installed. The 'Install pip3' task failed."
+
+    - name: Check that the docker Python package is importable
+      command: python3 -c "import docker"
+      register: docker_py
+      changed_when: false
+
+    - name: Assert docker Python module is installed
+      assert:
+        that: docker_py.rc == 0
+        fail_msg: >
+          The 'docker' Python module is not installed. Ansible's docker_container
+          module depends on it - without it, future playbook runs will fail.
+
+    # --- Kernel memory setting ---
+    # vm.max_map_count must be >= 262144 or Elasticsearch refuses to start.
+    # This is one of the most common reasons ELK deployments silently fail.
+
+    - name: Read vm.max_map_count
+      command: sysctl -n vm.max_map_count
+      register: max_map_count
+      changed_when: false
+
+    - name: Assert vm.max_map_count is at least 262144
+      assert:
+        that: max_map_count.stdout | int >= 262144
+        fail_msg: >
+          vm.max_map_count is {{ max_map_count.stdout }}, but Elasticsearch
+          requires at least 262144. The 'Use more memory' sysctl task failed.
+
+    # --- Docker service persistence ---
+
+    - name: Check that Docker service is enabled on boot
+      command: systemctl is-enabled docker
+      register: docker_enabled
+      changed_when: false
+
+    - name: Assert Docker service is enabled
+      assert:
+        that: docker_enabled.stdout == "enabled"
+        fail_msg: >
+          Docker service is not enabled on boot (got '{{ docker_enabled.stdout }}').
+          The server will lose the ELK container after a reboot.
+
+    # --- ELK container ---
+    # Note: this test requires Docker-in-Docker (the test container must be able
+    # to run Docker itself). If it fails with a permission error, ensure the
+    # molecule platform has 'privileged: true' in molecule.yml.
+
+    - name: Check that the ELK container is running
+      command: docker ps --filter name=elk --format "{{ '{{' }}.Status{{ '}}' }}"
+      register: elk_status
+      changed_when: false
+
+    - name: Assert ELK container is running
+      assert:
+        that: "'Up' in elk_status.stdout"
+        fail_msg: >
+          The ELK container is not running. 'docker ps' output: '{{ elk_status.stdout }}'.
+          Check that the sebp/elk:761 image was pulled successfully.
